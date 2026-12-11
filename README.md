@@ -45,7 +45,7 @@ flowchart TB
     ISP["Parent Home LAN (192.168.1.0/24 - Isolated Upstream)"]
 
     subgraph Olympus["Olympus Homelab (10.0.0.0/24 - bridge-olympus)"]
-        Router["MikroTik hEX S (10.0.0.1) - Gateway, NAT, Firewall, DHCP & Split DNS"]
+        Router["MikroTik hEX S (10.0.0.1) - Gateway, NAT, Firewall & Split DNS"]
         Switch["TP-Link TL-SG108E (10.0.0.2) - 8-Port Gigabit Switch"]
 
         subgraph Node01["Node-01: Eos (10.0.0.10 - Debian 13)"]
@@ -58,7 +58,7 @@ flowchart TB
         subgraph Node02["Node-02: Atlas (10.0.0.20 - Proxmox VE 8)"]
             PVE["Proxmox Hypervisor + Hardware Watchdog"]
             subgraph VM100["VM 100: Dionysus (10.0.0.30)"]
-                WinSrv["Windows Server 2022 - AD DS, DNS, IIS, RDP & OpenSSH"]
+                WinSrv["Windows Server 2022 - AD DS, DNS, DHCP/DDNS, IIS, SMB3, RDP & OpenSSH"]
                 WSL["Ubuntu 22.04 WSL2 - Ansible & Kerberos/LDAP Lab"]
             end
             subgraph VM101["VM 101: Athena (10.0.0.40)"]
@@ -87,11 +87,11 @@ flowchart TB
 
 | Appliance / Node        | Hostname                       | IP Address  | OS / Firmware                             | Hardware Summary                                                                                                                                     | Primary Roles                                                                                    |
 | :---------------------- | :----------------------------- | :---------- | :---------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- |
-| **Gateway Router**      | `MikroTik`                     | `10.0.0.1`  | RouterOS v7                               | MikroTik hEX S (`RB760iGS`), MT7621A 2C @ 880 MHz, 256 MB RAM, 16 MB Flash                                                                           | WAN NAT, Firewall isolation, DHCP (`.100–.200`), Static Split DNS                                |
+| **Gateway Router**      | `MikroTik`                     | `10.0.0.1`  | RouterOS v7                               | MikroTik hEX S (`RB760iGS`), MT7621A 2C @ 880 MHz, 256 MB RAM, 16 MB Flash                                                                           | WAN NAT, Firewall isolation, Static Split DNS, Standby DHCP                                      |
 | **Core Switch**         | `TL-SG108E`                    | `10.0.0.2`  | TP-Link Easy Smart                        | 8-Port Gigabit RJ45 (16 Gbps switching capacity, fanless)                                                                                            | Layer 2 Gigabit core switching                                                                   |
 | **Node-01 (`Eos`)**     | `debian-eos`                   | `10.0.0.10` | Debian 13 (Trixie)                        | Repurposed ASUS X550LB, i3-4010U (2C/4T), 8 GB RAM, 240 GB SSD (`/`) + 750 GB HDD (`/srv`) + 465 GB USB HDD (`/mnt/backup`), built-in battery backup | Docker Host, Cloudflared, Tailscale Subnet Router, NPM, Nextcloud, GitLab, Nightly Backups       |
 | **Node-02 (`Atlas`)**   | `atlas`                        | `10.0.0.20` | Proxmox VE 8.x                            | HP EliteDesk 800 G4 Mini (35W), i5-8500T (6C), 16 GB DDR4, 256 GB NVMe SSD                                                                           | Type-1 KVM/QEMU Hypervisor (`local` + `local-lvm`)                                               |
-| **VM 100 (`Dionysus`)** | `windows-server-2022-dionysus` | `10.0.0.30` | Windows Server 2022 + Ubuntu 22.04 (WSL2) | 2 vCPU, 6 GB RAM, 70 GB VirtIO Disk, UEFI (OVMF) + TPM 2.0                                                                                           | Active Directory DC (`DIONYSUS`), AD DNS, IIS, RDP/SSH, Ansible Control Node & Kerberos/LDAP Lab |
+| **VM 100 (`Dionysus`)** | `windows-server-2022-dionysus` | `10.0.0.30` | Windows Server 2022 + Ubuntu 22.04 (WSL2) | 2 vCPU, 6 GB RAM, 70 GB VirtIO Disk, UEFI (OVMF) + TPM 2.0                                                                                           | Active Directory DC (`DIONYSUS`), AD DNS, DHCP/DDNS (`.100–.200`), SMB3, IIS, RDP/SSH, Ansible/Kerberos Lab |
 | **VM 101 (`Athena`)**   | `arch-desktop-athena`          | `10.0.0.40` | Arch Linux (KDE Plasma 6 Wayland)         | 4 vCPU (`host`), 8 GB RAM, 32 GB VirtIO Disk, UEFI (OVMF), VirtIO-GPU (128 MiB)                                                                      | Remote Linux Workstation, KDE Plasma 6 (Wayland + Krohnkite tiling), KRDP (`:3389`), OpenSSH (`:22`) |
 
 ---
@@ -108,7 +108,7 @@ flowchart TB
 | **Netdata**               | Node-01          | `https://nd.home.olympus-luca.online`        | Private (LAN / Tailscale)  | Real-time CPU, RAM, disk I/O, thermal, and container monitoring                        |
 | **Nextcloud AIO Panel**   | Node-01          | `https://nc-aio.home.olympus-luca.online`    | Private (LAN / Tailscale)  | Lifecycle & container orchestration console for Nextcloud AIO                          |
 | **Proxmox VE Web UI**     | Node-02          | `https://pve.home.olympus-luca.online`       | Private (LAN / Tailscale)  | Hypervisor cluster management, VM console, and snapshot administration                 |
-| **Active Directory / DC** | VM 100           | `dionysus.home.olympus-luca.online`          | Private (LAN / Tailscale)  | AD DS forest (`ad.home.olympus-luca.online`), DNS, IIS, RDP (`:3389`), OpenSSH (`:22`) |
+| **Active Directory / DC** | VM 100           | `dionysus.home.olympus-luca.online`          | Private (LAN / Tailscale)  | AD DS forest (`ad.home.olympus-luca.online`), DNS, DHCP/DDNS (`.100–.200`), SMB3, IIS, RDP (`:3389`), OpenSSH (`:22`) |
 | **Arch Linux Desktop**    | VM 101           | `athena.home.olympus-luca.online`            | Private (LAN / Tailscale)  | KDE Plasma 6 Wayland remote workstation, KRDP (`:3389`), OpenSSH (`:22`)               |
 | **Network Appliances**    | Gateway / Switch | `router` / `switch.home.olympus-luca.online` | Private (LAN / Tailscale)  | MikroTik WebFig/SSH (`10.0.0.1`) and TP-Link Easy Smart UI (`10.0.0.2`)                |
 

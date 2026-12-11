@@ -619,6 +619,42 @@ Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ServerAddresses ("10.0.0.
   - Enabled **Access-Based Enumeration** and **Encrypt data access** (enforcing SMB3 transport encryption), and assigned `Modify` NTFS permissions to `Olympus-SMB-Users`.
   - Verified end-to-end Active Directory authentication by mounting `smb://10.0.0.30/Olympus` from macOS Finder (`DIONYSUS\luca`).
 
+**[Date: 11-12-2026]**
+
+### VM 100 (`windows-server-2022-dionysus`) — DHCP Server Migration & Automatic Dynamic DNS (DDNS)
+
+- **Role Installation & Active Directory Authorization:**
+  - Installed the **DHCP Server** role and management tools on `Dionysus` (`10.0.0.30`) via Server Manager (*Add Roles and Features*).
+  - Completed post-deployment configuration via Server Manager to create the `DHCP Administrators` / `DHCP Users` security groups and authorize `windows-server-dionysus.ad.home.olympus-luca.online` (`10.0.0.30`) inside Active Directory (`DIONYSUS`).
+
+- **Dedicated DDNS Service Account (`svc-dhcp-ddns`):**
+  - Provisioned a dedicated low-privilege service account `svc-dhcp-ddns` under `Olympus/ServiceAccounts` in ADUC (*User cannot change password* + *Password never expires*) so the DHCP service does not execute Dynamic DNS updates under the Domain Controller's computer account.
+  - Bound `DIONYSUS\svc-dhcp-ddns` in **DHCP Manager** (*IPv4 → Properties → Advanced → Credentials*).
+
+- **Scope & DDNS Policy Configuration (`Olympus-LAN`):**
+  - Created IPv4 Scope **`Olympus-LAN`** (`10.0.0.100` – `10.0.0.200`, `/24`, Lease Duration: `12h`), keeping `10.0.0.1` – `10.0.0.99` strictly reserved for static infrastructure nodes (`MikroTik`, `TL-SG108E`, `Eos`, `Atlas`, `Dionysus`, `Athena`).
+  - Configured Scope Options:
+    - **Option 003 (Router):** `10.0.0.1` (MikroTik Gateway)
+    - **Option 006 (DNS Servers):** `10.0.0.30` (Primary — `Dionysus` AD DNS), `10.0.0.1` (Secondary — MikroTik fallback)
+    - **Option 015 (DNS Domain Name):** `ad.home.olympus-luca.online`
+  - Configured **Scope Properties → DNS** for full forward (`A`) and reverse (`PTR`) registration across both Windows and non-Windows clients (macOS/Linux):
+    - *Enable DNS dynamic updates* → **Always dynamically update DNS records**
+    - *Discard A and PTR records when lease is deleted*
+    - *Dynamically update DNS records for DHCP clients that do not request updates*
+
+- **Cutover & End-to-End Verification:**
+  - Disabled `dhcp-olympus` on MikroTik RouterOS (`10.0.0.1`) — retained disabled as an emergency fallback — and activated the `Olympus-LAN` scope on `Dionysus` (`10.0.0.30`).
+  - Renewed the wired Ethernet lease on the management MacBook (`Air---Luca`), confirming DHCP assignment (`10.0.0.100/24`, Router `10.0.0.1`, DNS `10.0.0.30, 10.0.0.1`, Search Domain `ad.home.olympus-luca.online`).
+  - Verified live lease visibility in **DHCP Manager → Address Leases**, automatic Forward `A` record creation in `ad.home.olympus-luca.online`, automatic Reverse `PTR` record creation in `0.0.10.in-addr.arpa`, and seamless upstream DNS forwarding to MikroTik:
+    ```bash
+    nslookup 10.0.0.100
+    # 100.0.0.10.in-addr.arpa name = Air---Luca.ad.home.olympus-luca.online.
+
+    nslookup gitlab.home.olympus-luca.online
+    # Name: gitlab.home.olympus-luca.online -> Address: 10.0.0.10
+    ```
+
+
 
 
 

@@ -8,11 +8,11 @@
 
 | Node / Appliance | Hostname / ID | IP Address | Domain / Management URL | OS / Firmware | Hardware & Storage Summary | Primary Roles |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Gateway Router** | `MikroTik` | `10.0.0.1` | `https://router.home.olympus-luca.online` | RouterOS v7 | MikroTik hEX S (RB760iGS) / MT7621A 2C / 256MB RAM / 16MB Flash | WAN NAT (`ether1`), `bridge-olympus`, DHCP (`.100-.200`), Static Split DNS, Firewall |
+| **Gateway Router** | `MikroTik` | `10.0.0.1` | `https://router.home.olympus-luca.online` | RouterOS v7 | MikroTik hEX S (RB760iGS) / MT7621A 2C / 256MB RAM / 16MB Flash | WAN NAT (`ether1`), `bridge-olympus`, Static Split DNS, Firewall, Standby DHCP (Disabled) |
 | **Core Switch** | `TL-SG108E` | `10.0.0.2` | `https://switch.home.olympus-luca.online` | TP-Link Easy Smart | 8-Port Gigabit RJ45 / Fanless | L2 Gigabit switching (Port 1: Router, Port 2: Node-01, Port 3: Node-02) |
 | **Node-01 (Eos)** | `debian-eos` | `10.0.0.10` (`100.80.227.117` Tailscale) | `https://home.olympus-luca.online` | Debian 13 (Trixie) | ASUS X550LB / i3-4010U (2C/4T) / 8GB RAM / 240GB SSD (`/`) / 750GB SATA HDD (`/srv`) / 465GB USB HDD (`/mnt/backup`) | Docker Host, Nextcloud AIO, GitLab CE, NPM, Netdata, Cloudflared, Tailscale Subnet Router, Nightly Backups |
 | **Node-02 (Atlas)** | `atlas` | `10.0.0.20` | `https://pve.home.olympus-luca.online` (`:8006`) | Proxmox VE 8.x | HP EliteDesk 800 G4 / i5-8500T (6C) / 16GB DDR4 / 256GB NVMe SSD (`/dev/nvme0n1`) / Intel i219LM + USB LAN (WoL) | Type-1 Hypervisor (`local` + `local-lvm`), Direct-Link Wake-on-LAN orchestrator for Node-01 |
-| **VM 100 (Dionysus)** | `windows-server-2022-dionysus` | `10.0.0.30` | `dionysus.home.olympus-luca.online` | Windows Server 2022 + Ubuntu 22.04 WSL2 | 2 vCPU / 6GB RAM / 70GB VirtIO Disk (`local-lvm`) | Active Directory DC (`ad.home.olympus-luca.online` / `DIONYSUS`), DNS Server, IIS Web Server, RDP (`:3389`), OpenSSH (`:22`) |
+| **VM 100 (Dionysus)** | `windows-server-2022-dionysus` | `10.0.0.30` | `dionysus.home.olympus-luca.online` | Windows Server 2022 + Ubuntu 22.04 WSL2 | 2 vCPU / 6GB RAM / 70GB VirtIO Disk (`local-lvm`) | Active Directory DC (`ad.home.olympus-luca.online` / `DIONYSUS`), DNS Server, DHCP/DDNS (`.100–.200`), SMB3, IIS Web Server, RDP (`:3389`), OpenSSH (`:22`) |
 | **VM 101 (Athena)** | `arch-desktop-athena` (`arch-athena`) | `10.0.0.40` | `athena.home.olympus-luca.online` | Arch Linux (KDE Plasma 6 Wayland) | 4 vCPU (`host`) / 8GB RAM / 32GB VirtIO Disk (`local-lvm`) / VirtIO-GPU (`128 MiB`) | Remote Linux Workstation, KDE Plasma 6 (Wayland + Krohnkite tiling), KRDP (`:3389`), OpenSSH (`:22`) |
 
 ### 1.2 Service Port & Routing Map (Node-01 `10.0.0.10`)
@@ -187,11 +187,12 @@ Target: `ssh admin@10.0.0.1`
   ```
   *Acceptance Criteria:* Explicit static A records resolve `router.home.`, `switch.home.`, `pve.home.`, `home.`, `gitlab.home.`, `npm.home.`, `nd.home.`, and `nc-aio.home.` to `10.0.0.10`, `dionysus.home.` to `10.0.0.30`, and `athena.home.` to `10.0.0.40`, with no wildcard rule overriding `dionysus.home.` or `athena.home.`.
 
-- [ ] **Review DHCP Leases & System Logs:**
+- [ ] **Verify Standby DHCP State & System Logs:**
   ```routeros
-  /ip dhcp-server lease print
+  /ip dhcp-server print
   /log print where topics~"error|warning|critical"
   ```
+  *Acceptance Criteria:* `dhcp-olympus` remains disabled (`X` flag) as standby fallback while `Dionysus` (`10.0.0.30`) serves active DHCP leases.
 
 - [ ] **Check RouterOS & RouterBOARD Firmware Updates:**
   ```routeros
@@ -574,9 +575,9 @@ Target: `ssh Administrator@10.0.0.30` (or via RDP at `dionysus.home.olympus-luca
 
 - [ ] **Verify Core Infrastructure Services:**
   ```powershell
-  Get-Service NTDS, DNS, Netlogon, W32Time, W3SVC, sshd, TermService | Format-Table Name, Status, StartType -AutoSize
+  Get-Service NTDS, DNS, DHCPServer, Netlogon, W32Time, W3SVC, sshd, TermService | Format-Table Name, Status, StartType -AutoSize
   ```
-  *Acceptance Criteria:* All 7 services report `Running` with `Automatic` startup type.
+  *Acceptance Criteria:* All 8 services report `Running` with `Automatic` startup type.
 
 ### 8.2 Active Directory Domain Services (`ad.home.olympus-luca.online` / `DIONYSUS`)
 - [ ] **Execute Domain Controller Diagnostics (`dcdiag`):**
@@ -606,12 +607,15 @@ Target: `ssh Administrator@10.0.0.30` (or via RDP at `dionysus.home.olympus-luca
   ```
   *Acceptance Criteria:* `Team1` (NIC Teaming combining `Ethernet` + `Ethernet 3` at 20 Gbps) is bound to `10.0.0.30/24`; DNS servers are `127.0.0.1` (primary) and `10.0.0.1` (secondary).
 
-- [ ] **Audit Active Directory DNS Zone Records:**
+- [ ] **Audit Active Directory DNS & DHCP/DDNS Health:**
   ```powershell
   Get-DnsServerResourceRecord -ZoneName "ad.home.olympus-luca.online" -RRType A
+  Get-DnsServerResourceRecord -ZoneName "0.0.10.in-addr.arpa" -RRType Ptr
+  Get-DhcpServerv4Scope -ScopeId 10.0.0.0
+  Get-DhcpServerv4Lease -ScopeId 10.0.0.0
   Resolve-DnsName ad.home.olympus-luca.online
   ```
-  *Acceptance Criteria:* All domain A records resolve to `10.0.0.30`.
+  *Acceptance Criteria:* Domain A records resolve to `10.0.0.30`; `Olympus-LAN` scope (`10.0.0.100–200`) is `Active`; dynamic DHCP clients show matching `A` and `PTR` records.
 
 ### 8.4 IIS Web Server & Security Log Audit
 - [ ] **Verify IIS Websites & Application Pools:**

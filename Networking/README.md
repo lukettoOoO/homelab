@@ -20,11 +20,11 @@
 
 | Device                 | Interface / Role                 | IP Address                  | MAC / Notes                                                |
 | ---------------------- | -------------------------------- | --------------------------- | ---------------------------------------------------------- |
-| **MikroTik hEX S**     | `bridge-homelab` (Gateway)       | `10.0.0.1/24`               | Default DNS & DHCP Gateway                                 |
+| **MikroTik hEX S**     | `bridge-homelab` (Gateway)       | `10.0.0.1/24`               | Default Gateway, Split DNS & Standby DHCP                  |
 | **TP-Link Switch**     | Management Web UI                | `10.0.0.2/24`               | Static management IP                                       |
 | **Node 01 (Eos)**      | `enp2s0f1` (Realtek Gigabit)     | `10.0.0.10/24`              | Nextcloud, GitLab, NPM, Netdata                            |
 | **Node 02 (Proxmox)**  | `vmbr0` on `eno1` (Intel i219LM) | `10.0.0.20/24`              | Hypervisor Web UI (`:8006`)                                |
-| **Windows VM (100)**   | Virtual NIC (VirtIO)             | `10.0.0.30/24`              | RDP (`:3389`), SSH (`:22`)                                 |
+| **Windows VM (100)**   | Virtual NIC (VirtIO)             | `10.0.0.30/24`              | AD DS, DNS, DHCP/DDNS (`.100–.200`), RDP (`:3389`), SSH (`:22`) |
 | **Arch Linux VM (101)** | Virtual NIC (VirtIO)            | `10.0.0.40/24`              | `arch-desktop-athena` — KRDP (`:3389`), SSH (`:22`)        |
 | **DHCP Pool**          | MacBook & temporary devices      | `10.0.0.100` - `10.0.0.200` | Dynamic pool                                               |
 | **Future VMs / Nodes** | Reserved for expansion           | `TBD`                       | Additional VMs and nodes may be added as the homelab grows |
@@ -338,3 +338,18 @@ Only `https://nc.olympus-luca.online` is publicly reachable. No ports were opene
   ```
 
 - Verified ICMP (`ping athena.home.olympus-luca.online`), OpenSSH (`:22`), and KRDP (`:3389`) reachability both on the local LAN and remotely through the existing Node-01 Tailscale Subnet Router (`10.0.0.0/24`) and Split DNS (`home.olympus-luca.online`), requiring no additional Tailscale client inside the VM.
+
+---
+
+### Migrating DHCP Authority from MikroTik (`10.0.0.1`) to Windows Server `Dionysus` (`10.0.0.30`)
+
+**[Date: 11-12-2026]**
+
+- **Objective:** Delegate LAN DHCP leasing (`10.0.0.100` – `10.0.0.200`) to Active Directory (`Dionysus`) to enable automatic Forward (`A`) and Reverse (`PTR`) Dynamic DNS (DDNS) registration and zero-touch AD DNS assignment for domain-joined clients, while preserving zero record duplication with MikroTik Split DNS.
+- **Cutover:**
+  - Disabled `dhcp-olympus` on MikroTik (`IP → DHCP Server`) — kept disabled in RouterOS as an emergency standby fallback in case `Node-02` is down for extended maintenance.
+  - Activated the `Olympus-LAN` IPv4 scope (`10.0.0.100–10.0.0.200`, `12h` lease) on `Dionysus` (`10.0.0.30`), distributing Gateway `10.0.0.1`, DNS `10.0.0.30` (Primary) + `10.0.0.1` (Secondary), and Domain `ad.home.olympus-luca.online`.
+- **DNS Resolution Flow (Zero Duplication):**
+  - Dynamic LAN clients query `10.0.0.30` (`Dionysus`) first for `*.ad.home.olympus-luca.online` and `0.0.10.in-addr.arpa` (`PTR`).
+  - Queries for `*.home.olympus-luca.online` (GitLab, Proxmox, NPM, Dashboard, etc.) are forwarded by `Dionysus` to `10.0.0.1` (MikroTik Static Split DNS), leaving MikroTik static records and Tailscale Split DNS untouched.
+  - See full Windows Server DHCP/DDNS setup log in [Node-02 README](../Node-02/README.md#vm-100-windows-server-2022-dionysus--dhcp-server-migration--automatic-dynamic-dns-ddns).

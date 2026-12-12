@@ -654,6 +654,31 @@ Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ServerAddresses ("10.0.0.
     # Name: gitlab.home.olympus-luca.online -> Address: 10.0.0.10
     ```
 
+**[Date: 12-12-2026]**
+
+### Active Directory & Kerberos Full Infrastructure Integration (WSL, Proxmox VE `Atlas` & Arch Linux `Athena`)
+
+- **Ubuntu 22.04 WSL (`Dionysus`) — Production Kerberos & LDAP Configuration:**
+  - Replaced the default MIT/CSAIL `/etc/krb5.conf` template with a clean Olympus configuration targeting `AD.HOME.OLYMPUS-LUCA.ONLINE` (`kdc = windows-server-dionysus.ad.home.olympus-luca.online`, `dns_lookup_kdc = true`, `forwardable = true`, `[domain_realm]` mappings for `.ad.home.olympus-luca.online`).
+  - Verified Kerberos TGT issuance and cache inspection (`kinit Luca@AD.HOME.OLYMPUS-LUCA.ONLINE` / `klist` → `krbtgt/AD.HOME.OLYMPUS-LUCA.ONLINE`, 10h AD policy lifetime, 7d renewable).
+  - Validated read-only LDAP bind and subtree enumeration via `svc-ldap` (`ldapwhoami` → `u:DIONYSUS\svc-ldap`; `ldapsearch -b "OU=Olympus,DC=ad,DC=home,DC=olympus-luca,DC=online"` → 9 entries across `Users`, `Groups`, and `ServiceAccounts`).
+  - Set the `mail` attribute (`E-mail`) on `CN=Luca,OU=Users,OU=Olympus,...` in ADUC for downstream GitLab LDAP compatibility.
+
+- **Proxmox VE (`Atlas` — `10.0.0.20`) — Active Directory Realm & RBAC:**
+  - Added an **Active Directory Server** authentication realm **`olympus-ad`** (`ad.home.olympus-luca.online`, server `10.0.0.30:389`) via *Datacenter → Permissions → Realms*, keeping `Linux PAM` (`root@pam`) as default break-glass.
+  - Configured **Sync Options** using `CN=svc-ldap,OU=ServiceAccounts,OU=Olympus,DC=ad,DC=home,DC=olympus-luca,DC=online` with scoped LDAP filters:
+    - **User Filter:** `(memberOf=CN=Olympus-Admins,OU=Groups,OU=Olympus,DC=ad,DC=home,DC=olympus-luca,DC=online)`
+    - **Group Filter:** `(cn=Olympus-Admins)`
+    - **Scope:** `Users and Groups`
+  - Verified dry-run preview and executed live sync (`Luca@olympus-ad` + `Olympus-Admins-olympus-ad`), granted `/` **Administrator** permissions to group `Olympus-Admins-olympus-ad`, and confirmed Web UI login as `Luca@olympus-ad`.
+
+- **VM 101 (`arch-desktop-athena` — `10.0.0.40`) — Arch Linux AD Domain Join (`winbind`) & Kerberos SSH:**
+  - Added static `A` + `PTR` DNS records for `arch-athena.ad.home.olympus-luca.online` (`10.0.0.40`) in Windows DNS Manager and updated NetworkManager (`Wired connection 1`) DNS to `10.0.0.30, 10.0.0.1` with search domain `ad.home.olympus-luca.online`.
+  - Installed `samba` alongside `krb5`, configured `/etc/krb5.conf` (`auth_to_local = RULE:[1:DIONYSUS+$1]`) and `/etc/samba/smb.conf` (`security = ADS`, `kerberos method = secrets and keytab`, `winbind separator = +`, RID idmap `10000–999999`), and joined the domain (`sudo net ads join -U Administrator` → `Joined 'ARCH-ATHENA' to dns domain 'ad.home.olympus-luca.online'`).
+  - Enabled `winbind.service`, wired `winbind` into `/etc/nsswitch.conf`, `/etc/pam.d/sshd` (`pam_winbind.so` + `pam_mkhomedir.so`), `/etc/sudoers.d/ad-olympus-admins` (`%DIONYSUS+olympus-admins`), and enabled `GSSAPIAuthentication` in `/etc/ssh/sshd_config.d/99-kerberos.conf`.
+  - Confirmed AD identity and group resolution (`id 'DIONYSUS+luca'` → `olympus-admins`, `olympus-smb-users`) and verified passwordless Kerberos SSH SSO from Ubuntu WSL (`Dionysus`) directly into `arch-athena.ad.home.olympus-luca.online` as `DIONYSUS+luca`.
+  - See `Node-01` (`Eos`), GitLab CE, and Nextcloud AD integration logs in [Node-01 README](../Node-01/README.md#active-directory--kerberos-integration-debian-eos-gitlab-ce--nextcloud).
+
 
 
 

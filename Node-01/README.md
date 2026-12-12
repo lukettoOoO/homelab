@@ -1645,3 +1645,30 @@ flowchart LR
     CRON --> PREV
     DBG --> APP
 ```
+
+---
+
+## Active Directory & Kerberos Integration (Debian `Eos`, GitLab CE & Nextcloud)
+
+**Date: 2026-12-12**
+
+### 1. GitLab CE — Active Directory LDAP (`Olympus AD`)
+
+- Configured LDAP authentication privately inside `/srv/docker/gitlab/config/gitlab.rb` (keeping `svc-ldap` credentials out of Git-tracked `compose.yaml`), pointing to `Dionysus` (`10.0.0.30:389`, `uid: sAMAccountName`, `base: OU=Users,OU=Olympus,DC=ad,DC=home,DC=olympus-luca,DC=online`).
+- Applied via `gitlab-ctl reconfigure` and verified bind + user discovery via `gitlab-rake gitlab:ldap:check` (`LDAP authentication... Success` → `cn=luca,ou=users,ou=olympus,dc=ad,dc=home,dc=olympus-luca,dc=online`).
+- Linked the AD LDAP identity (`Olympus AD`) directly to the existing `Luca Mihut` (`root`) admin account via *Admin → Users → Identities*, preserving all 25 existing repositories and nightly `backup-script.sh` push paths (`/root/<repo>.git`).
+
+### 2. Nextcloud AIO — Active Directory LDAP (`user_ldap`)
+
+- Enabled the official **LDAP user and group backend** app and configured `10.0.0.30:389` with `svc-ldap` (`OU=Users,OU=Olympus,...` for users, `group` / `Olympus-Admins` for groups, `sAMAccountName` login attribute).
+- Verified AD login as `Luca`, granted Nextcloud `admin` group membership, and preserved the local `admin` break-glass account (keeping macOS FileProvider / `rclone` backup sync intact).
+
+### 3. Node-01 Host (`debian-eos` — `10.0.0.10`) — AD Domain Join & Passwordless Kerberos SSH SSO
+
+- Updated `/etc/network/interfaces` DNS to `10.0.0.30 10.0.0.1` (`dns-search ad.home.olympus-luca.online`) and registered static `A` + `PTR` DNS records for `debian-eos.ad.home.olympus-luca.online` (`10.0.0.10`) on `Dionysus`.
+- Installed `realmd`, `sssd`, `sssd-tools`, `adcli`, `krb5-user`, `packagekit`, and `samba-common-bin`, and joined the domain (`sudo realm join -U Administrator ad.home.olympus-luca.online`).
+- Verified AD identity resolution (`id Luca@ad.home.olympus-luca.online` → `olympus-admins`, `olympus-smb-users`), enabled automatic home directory creation (`pam-auth-update --enable mkhomedir`), granted `sudo` to `%olympus-admins@ad.home.olympus-luca.online` via `/etc/sudoers.d/ad-olympus-admins`, and restricted AD logins to `Olympus-Admins` (`realm deny --all && realm permit -g "Olympus-Admins"`).
+- **Kerberos SSO (`GSSAPIAuthentication`) Troubleshooting & Verification:**
+  - Added SPN `HOST/debian-eos.ad.home.olympus-luca.online` to `DEBIAN-EOS` in AD (`setspn -S`) and updated `/etc/krb5.keytab` via `adcli update --add-service-principal=host/debian-eos.ad.home.olympus-luca.online`.
+  - Added `/etc/krb5.conf.d/olympus-localauth.conf` (`auth_to_local = RULE:[1:$1@ad.home.olympus-luca.online]`), prepended `includedir /etc/krb5.conf.d/` to `/etc/krb5.conf`, and enabled `GSSAPIAuthentication yes` / `GSSAPIStrictAcceptorCheck no` in `/etc/ssh/sshd_config.d/99-kerberos.conf`.
+  - Verified passwordless Kerberos SSH login from Ubuntu WSL (`Dionysus`) directly into `debian-eos.ad.home.olympus-luca.online` with automatic `/home/luca@ad.home.olympus-luca.online` provisioning.

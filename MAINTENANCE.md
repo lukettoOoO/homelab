@@ -383,9 +383,10 @@ Target: `ssh luca@10.0.0.10`
   ```
   *Acceptance Criteria:* Sleep targets are `masked (/dev/null)` and NIC reports `Wake-on: g`.
 
-- [ ] **Verify Netdata Telemetry Daemon (`nd.home.olympus-luca.online`):**
+- [ ] **Verify Netdata Telemetry Daemon (`nd.home.olympus-luca.online`) & AD Domain Join (`sssd`):**
   ```bash
-  sudo systemctl status netdata --no-pager
+  sudo systemctl status netdata sssd --no-pager
+  sudo realm list
   ```
 
 ---
@@ -704,14 +705,15 @@ Target: `ssh luca@athena.home.olympus-luca.online` (or `ssh luca@10.0.0.40`).
   ```
 
 ### 8B.4 KRDP, SDDM Auto-Login & QEMU Guest Agent Verification
-- [ ] **Verify Core Services, Auto-Login Persistence & RDP Listening Socket:**
+- [ ] **Verify Core Services, AD Join (`winbind`), Auto-Login Persistence & RDP Listening Socket:**
   ```bash
-  systemctl is-active sshd qemu-guest-agent NetworkManager sddm
+  systemctl is-active sshd qemu-guest-agent NetworkManager sddm winbind
+  wbinfo -t
   cat /etc/sddm.conf.d/autologin.conf
   systemctl --user is-active plasma-workspace.target app-org.kde.krdpserver.service
   ss -tulpn | grep 3389
   ```
-  *Acceptance Criteria:* All four system services report `active`; `/etc/sddm.conf.d/autologin.conf` specifies `User=luca` and `Session=plasma.desktop`; both `plasma-workspace.target` and `app-org.kde.krdpserver.service` report `active`; `krdpserver` is listening on `*:3389`.
+  *Acceptance Criteria:* All five system services report `active`; `wbinfo -t` reports `checking the trust secret for domain DIONYSUS via RPC calls succeeded`; `/etc/sddm.conf.d/autologin.conf` specifies `User=luca` and `Session=plasma.desktop`; both `plasma-workspace.target` and `app-org.kde.krdpserver.service` report `active`; `krdpserver` is listening on `*:3389`.
 - [ ] **Verify Unattended RDP Reconnection After Reboot (If Rebooted):**
   Reconnect from macOS **Windows App** to `athena.home.olympus-luca.online` and confirm smooth `VirtIO-GPU` session rendering without touching the Proxmox console.
 

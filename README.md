@@ -100,16 +100,16 @@ flowchart TB
 
 | Service                   | Host             | Endpoint                                     | Exposure Tier              | Description                                                                            |
 | :------------------------ | :--------------- | :------------------------------------------- | :------------------------- | :------------------------------------------------------------------------------------- |
-| **Nextcloud AIO**         | Node-01          | `https://nc.olympus-luca.online`             | Public (Cloudflare Tunnel) | Self-hosted cloud storage, macOS FileProvider sync, TOTP 2FA & per-user quotas         |
+| **Nextcloud AIO**         | Node-01          | `https://nc.olympus-luca.online`             | Public (Cloudflare Tunnel) | Self-hosted cloud storage, AD/LDAP auth (`DIONYSUS`), macOS FileProvider sync, TOTP 2FA & quotas |
 | **Personal Website**      | Node-01          | `https://web.olympus-luca.online`            | Public (Cloudflare Tunnel) | Containerized SPA served via NGINX with gzip & immutable asset caching                 |
 | **Olympus Dashboard**     | Node-01          | `https://home.olympus-luca.online`           | Private (LAN / Tailscale)  | Central NGINX portal linking services and displaying nightly backup telemetry          |
-| **GitLab CE**             | Node-01          | `https://gitlab.home.olympus-luca.online`    | Private (LAN / Tailscale)  | Self-hosted Git server (`:8085` Web, `:2222` SSH) & automated GitHub mirror            |
+| **GitLab CE**             | Node-01          | `https://gitlab.home.olympus-luca.online`    | Private (LAN / Tailscale)  | Self-hosted Git server (`:8085` Web, `:2222` SSH), AD/LDAP auth & automated GitHub mirror |
 | **Nginx Proxy Manager**   | Node-01          | `https://npm.home.olympus-luca.online`       | Private (LAN / Tailscale)  | Reverse proxy & DNS-01 Let's Encrypt TLS termination (`*.home.olympus-luca.online`)    |
 | **Netdata**               | Node-01          | `https://nd.home.olympus-luca.online`        | Private (LAN / Tailscale)  | Real-time CPU, RAM, disk I/O, thermal, and container monitoring                        |
 | **Nextcloud AIO Panel**   | Node-01          | `https://nc-aio.home.olympus-luca.online`    | Private (LAN / Tailscale)  | Lifecycle & container orchestration console for Nextcloud AIO                          |
-| **Proxmox VE Web UI**     | Node-02          | `https://pve.home.olympus-luca.online`       | Private (LAN / Tailscale)  | Hypervisor cluster management, VM console, and snapshot administration                 |
+| **Proxmox VE Web UI**     | Node-02          | `https://pve.home.olympus-luca.online`       | Private (LAN / Tailscale)  | Hypervisor management, AD/LDAP RBAC (`olympus-ad`), VM console & snapshots             |
 | **Active Directory / DC** | VM 100           | `dionysus.home.olympus-luca.online`          | Private (LAN / Tailscale)  | AD DS forest (`ad.home.olympus-luca.online`), DNS, DHCP/DDNS (`.100–.200`), SMB3, IIS, RDP (`:3389`), OpenSSH (`:22`) |
-| **Arch Linux Desktop**    | VM 101           | `athena.home.olympus-luca.online`            | Private (LAN / Tailscale)  | KDE Plasma 6 Wayland remote workstation, KRDP (`:3389`), OpenSSH (`:22`)               |
+| **Arch Linux Desktop**    | VM 101           | `athena.home.olympus-luca.online`            | Private (LAN / Tailscale)  | KDE Plasma 6 Wayland workstation, AD-joined (`winbind`/Kerberos), KRDP (`:3389`), OpenSSH (`:22`) |
 | **Network Appliances**    | Gateway / Switch | `router` / `switch.home.olympus-luca.online` | Private (LAN / Tailscale)  | MikroTik WebFig/SSH (`10.0.0.1`) and TP-Link Easy Smart UI (`10.0.0.2`)                |
 
 ---

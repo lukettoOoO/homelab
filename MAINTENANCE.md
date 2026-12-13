@@ -72,7 +72,7 @@ Target: `ssh luca@10.0.0.10`
   sudo mkdir -p /mnt/backup
   sudo mount -o ro /dev/disk/by-uuid/7452da95-ed38-481f-9331-b341d36fe0e5 /mnt/backup
 
-  # Verify disk utilization, 30-day snapshot rotation, latest snapshot contents, and SQL dump size
+  # Verify disk utilization, 7-day snapshot rotation, latest snapshot contents, and SQL dump size
   df -h /mnt/backup
   ls -lh /mnt/backup/homelab-backups/
   ls -lh /mnt/backup/homelab-backups/latest/
@@ -82,7 +82,7 @@ Target: `ssh luca@10.0.0.10`
   cd ~
   sudo umount /mnt/backup
   ```
-  *Acceptance Criteria:* `nextcloud_database.sql` is present and non-zero; 30-day retention window is intact; `latest` symlink resolves to the most recent snapshot; partition unmounts cleanly.
+  *Acceptance Criteria:* `nextcloud_database.sql` is present and non-zero; 7-day retention window is intact; `latest` symlink resolves to the most recent snapshot; partition unmounts cleanly.
 
 - [ ] **Execute Manual Pre-Maintenance Backup (Recommended Prior to Major Upgrades):**
   ```bash

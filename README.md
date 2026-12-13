@@ -119,7 +119,7 @@ flowchart TB
 ### Automated Backup Pipeline
 
 1. **Nightly Offline-Protected USB Snapshots (`03:00` Cron on Node-01):**
-   - [`Node-01/backup/backup.sh`](Node-01/backup/backup.sh) rescans the USB/SCSI bus, mounts the external backup drive (`/mnt/backup`), places Nextcloud in maintenance mode, dumps PostgreSQL databases, and creates space-efficient `rsync --link-dest` snapshots with a **30-day rolling retention policy**.
+   - [`Node-01/backup/backup.sh`](Node-01/backup/backup.sh) rescans the USB/SCSI bus, mounts the external backup drive (`/mnt/backup`), places Nextcloud in maintenance mode, dumps PostgreSQL databases, and creates space-efficient `rsync --link-dest` snapshots with a **7-day rolling retention policy**.
    - Publishes run status to `backup-status.json` for the Olympus Dashboard via [`generate-status.sh`](Node-01/backup/generate-status.sh) and **automatically unmounts** the external drive on exit (`trap cleanup EXIT`) so backups remain offline when idle.
 2. **Nightly GitHub-to-GitLab Mirror (`02:00` Cron on Node-01):**
    - [`Node-01/gitlab/backup-script.sh`](Node-01/gitlab/backup-script.sh) mirrors GitHub repositories directly onto `/srv` for local redundancy.

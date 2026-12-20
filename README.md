@@ -101,7 +101,7 @@ flowchart TB
 | Service                   | Host             | Endpoint                                     | Exposure Tier              | Description                                                                            |
 | :------------------------ | :--------------- | :------------------------------------------- | :------------------------- | :------------------------------------------------------------------------------------- |
 | **Nextcloud AIO**         | Node-01          | `https://nc.olympus-luca.online`             | Public (Cloudflare Tunnel) | Self-hosted cloud storage, AD/LDAP auth (`DIONYSUS`), macOS FileProvider sync, TOTP 2FA & quotas |
-| **Personal Website**      | Node-01          | `https://web.olympus-luca.online`            | Public (Cloudflare Tunnel) | Containerized SPA served via NGINX with gzip & immutable asset caching                 |
+| **Personal Website**      | Node-01 + VM 100 | `https://web.olympus-luca.online`            | Public (CF Tunnel HA)      | Active-Active HA SPA: NGINX Docker (`Eos`) + IIS (`Dionysus`) via dedicated `personal-website` tunnel |
 | **Olympus Dashboard**     | Node-01          | `https://home.olympus-luca.online`           | Private (LAN / Tailscale)  | Central NGINX portal linking services and displaying nightly backup telemetry          |
 | **GitLab CE**             | Node-01          | `https://gitlab.home.olympus-luca.online`    | Private (LAN / Tailscale)  | Self-hosted Git server (`:8085` Web, `:2222` SSH), AD/LDAP auth & automated GitHub mirror |
 | **Nginx Proxy Manager**   | Node-01          | `https://npm.home.olympus-luca.online`       | Private (LAN / Tailscale)  | Reverse proxy & DNS-01 Let's Encrypt TLS termination (`*.home.olympus-luca.online`)    |
@@ -127,6 +127,8 @@ flowchart TB
    - Pre-maintenance Proxmox snapshots (`qm snapshot`) and Zstandard-compressed `vzdump` VM archives replicated off-node to Node-01, alongside monthly RouterOS (`.backup`/`.rsc`) and switch (`.cfg`) exports.
 4. **Workstation Cloud Sync (`20:00` Daily):**
    - Automated `rclone` sync from macOS `~/Documents` into Nextcloud after verifying endpoint readiness (`status.php`).
+5. **Personal Website Active-Active HA (`Node-01` + `VM 100`):**
+   - Dedicated multi-replica Cloudflare Tunnel (`personal-website`) distributes `https://web.olympus-luca.online` across `Eos` (NGINX Docker on `:8088`) and `Dionysus` (IIS `WEB` site on `:8088`), with hourly atomic pull-sync (`C:\Scripts\sync-website.ps1` via Windows Task Scheduler) and automatic failover if either node goes offline.
 
 ### System & Kernel Hardening Highlights
 

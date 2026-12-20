@@ -679,6 +679,41 @@ Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ServerAddresses ("10.0.0.
   - Confirmed AD identity and group resolution (`id 'DIONYSUS+luca'` → `olympus-admins`, `olympus-smb-users`) and verified passwordless Kerberos SSH SSO from Ubuntu WSL (`Dionysus`) directly into `arch-athena.ad.home.olympus-luca.online` as `DIONYSUS+luca`.
   - See `Node-01` (`Eos`), GitLab CE, and Nextcloud AD integration logs in [Node-01 README](../Node-01/README.md#active-directory--kerberos-integration-debian-eos-gitlab-ce--nextcloud).
 
+**[Date: 20-12-2026]**
+
+### VM 100 (`windows-server-2022-dionysus`) — Personal Website IIS Backup & Active-Active HA
+
+- **Objective:** Host an automatically synced replica of the personal portfolio website (`web.olympus-luca.online`) in IIS on `Dionysus` (`10.0.0.30`) with automatic failover if Node-01 (`Eos`) goes offline.
+
+- **IIS `WEB` Site Configuration (GUI):**
+  - Created `C:\inetpub\personal-website` and updated the existing `WEB` site in **IIS Manager** (*Basic Settings → Physical path*) from non-existent `C:\web` to `C:\inetpub\personal-website`.
+  - Updated site binding (`Bindings…`) to **`http` / `All Unassigned` / Port `8088`** (blank Host name) to match Node-01's port convention for both LAN (`10.0.0.30:8088`) and local tunnel (`127.0.0.1:8088`) traffic.
+  - Added custom response header **`X-Served-By: Dionysus-IIS`** under **HTTP Response Headers** to identify which node serves each request during failover testing.
+  - Installed **Microsoft IIS URL Rewrite Module 2.1 (`x64`)** and created an inbound **`SPA Fallback`** rule (`.*`, conditions `{REQUEST_FILENAME}` *Is Not a File* and *Is Not a Directory*, action *Rewrite* to `/index.html` with query string appended) matching NGINX's `try_files` behavior.
+  - Added Windows Defender Firewall inbound rule **`IIS Personal Website (HTTP 8088)`** allowing TCP `8088` on **Domain** and **Private** profiles.
+
+- **Troubleshooting — `HTTP 500.19` (`0x8007007e` / `DynamicCompressionModule`):**
+  - Initial browse to `http://10.0.0.30:8088` returned **`HTTP Error 500.19`** on `DynamicCompressionModule` (`0x8007007e` — module not found).
+  - Diagnosed via `Get-WebConfigurationProperty -pspath 'MACHINE/WEBROOT/APPHOST' -filter 'system.webServer/httpCompression/scheme' -name '.'`: uninstalling WSUS previously left an orphaned **`xpress`** compression scheme referencing the deleted `C:\Program Files\Update Services\WebServices\suscomp.dll`.
+  - Backed up `C:\Windows\System32\inetsrv\config\applicationHost.config`, removed the dead `<scheme name="xpress" ... />` entry, and restarted IIS. Confirmed `HTTP/1.1 200 OK` with `X-Served-By: Dionysus-IIS`.
+
+- **Automated Hourly Pull Sync (`C:\Scripts\sync-website.ps1` + Task Scheduler):**
+  - Generated a dedicated passwordless Ed25519 key (`C:\Users\Administrator\.ssh\id_ed25519_sync`) and authorized it for `luca@10.0.0.10`.
+  - Created `C:\Scripts\sync-website.ps1` to pull `/srv/docker/personal-website/dist/*` into a temporary staging folder (`C:\inetpub\personal-website-staging`), verify `index.html` exists (preventing a broken/offline Node-01 from wiping the live IIS copy), mirror into `C:\inetpub\personal-website` using `robocopy /MIR /XF web.config` (preserving IIS headers and URL Rewrite rules), and log results to `C:\Scripts\sync-website.log`.
+  - Scheduled via **Task Scheduler** (*`Sync Personal Website from Node-01`*, hourly, *Run whether user is logged on or not*, *Run with highest privileges*, *Run task as soon as possible after a scheduled start is missed*). Confirmed `0x0` exit status and clean log entries (`OK: Synced personal-website from Node-01`).
+
+- **Dedicated HA Cloudflare Tunnel Replica (`personal-website`):**
+  - Installed `cloudflared-windows-amd64.msi` and registered the token-based tunnel `personal-website` (`770c4844-9ad4-479c-85e4-a7d1a5d9321b`) as a persistent Windows Service (`Cloudflared agent`, Startup: *Automatic*, Status: *Running*):
+    ```powershell
+    & "C:\Program Files (x86)\cloudflared\cloudflared.exe" service install <TUNNEL_TOKEN>
+    ```
+  - Verified **2 Healthy Replicas** (`windows-server-dionysus` + `debian-eos`) in Cloudflare Zero Trust Dashboard with route `web.olympus-luca.online` $\rightarrow$ `http://127.0.0.1:8088`.
+
+- **Two-Way Chaos & Active-Active Load Balancing Verification:**
+  - Stopped `cloudflared-website` on Node-01 → `curl -sI https://web.olympus-luca.online` stayed **`HTTP/2 200`** with **`x-served-by: Dionysus-IIS`**.
+  - Started `cloudflared-website` on Node-01 and stopped `Cloudflared agent` on Dionysus → stayed **`HTTP/2 200`** served by `debian-eos`.
+  - Restarted both replicas → consecutive requests returned mixed **`x-served-by: Dionysus-IIS`** and **`x-served-by: Eos-NGINX`**, confirming live Active-Active distribution across Debian/NGINX and Windows Server/IIS with automatic zero-downtime failover.
+
 
 
 

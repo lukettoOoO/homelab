@@ -20,7 +20,7 @@
 | Service | Container / Systemd Unit | Internal Port | Endpoint URL | Exposure Tier |
 | :--- | :--- | :--- | :--- | :--- |
 | **Nextcloud** | `nextcloud-aio-apache` | `11000` (HTTP) | `https://nc.olympus-luca.online` | Public (Cloudflare Tunnel `cloudflared-nextcloud`) |
-| **Personal Website** | `personal-website` | `8088` (HTTP) | `https://web.olympus-luca.online` | Public (Cloudflare Tunnel `cloudflared-nextcloud`) |
+| **Personal Website** | `personal-website` + `cloudflared-website` (Node-01) / IIS `WEB` + `Cloudflared agent` (VM 100) | `8088` (HTTP) | `https://web.olympus-luca.online` | Public (CF Tunnel HA `personal-website`, Active-Active) |
 | **Nextcloud AIO Panel** | `nextcloud-aio-mastercontainer` | `8080` (HTTPS) | `https://nc-aio.home.olympus-luca.online` | Private (LAN / Tailscale via NPM) |
 | **Olympus Dashboard** | `homelab-dashboard` | `8000` (HTTP) | `https://home.olympus-luca.online` | Private (LAN / Tailscale via NPM) |
 | **GitLab CE** | `gitlab` | `8085` (Web) / `2222` (SSH) | `https://gitlab.home.olympus-luca.online` | Private (LAN / Tailscale via NPM; Git SSH on `:2222`) |
@@ -489,10 +489,11 @@ Target: `ssh luca@10.0.0.10`
   ```
   *Acceptance Criteria:* `"generated"` timestamp is within 5 minutes of current system time.
 
-- [ ] **Update Web Server Containers:**
+- [ ] **Update Web Server Containers & Verify Website HA Replica:**
   ```bash
   cd /srv/docker/dashboard && sudo docker compose pull && sudo docker compose up -d
   cd /srv/docker/personal-website && sudo docker compose up -d --build
+  sudo docker ps --filter "name=cloudflared-website"
   ```
 
 ### 6.6 Docker Image Cleanup
@@ -618,13 +619,21 @@ Target: `ssh Administrator@10.0.0.30` (or via RDP at `dionysus.home.olympus-luca
   ```
   *Acceptance Criteria:* Domain A records resolve to `10.0.0.30`; `Olympus-LAN` scope (`10.0.0.100–200`) is `Active`; dynamic DHCP clients show matching `A` and `PTR` records.
 
-### 8.4 IIS Web Server & Security Log Audit
+### 8.4 IIS Web Server, Website HA Sync & Security Log Audit
 - [ ] **Verify IIS Websites & Application Pools:**
   ```powershell
   Import-Module WebAdministration
   Get-Website | Format-Table Name, State, PhysicalPath, Bindings -AutoSize
   Get-ChildItem IIS:\AppPools | Format-Table Name, State -AutoSize
   ```
+
+- [ ] **Verify Personal Website HA Connector & Hourly Sync Task:**
+  ```powershell
+  Get-Service cloudflared
+  Get-Content C:\Scripts\sync-website.log -Tail 10
+  curl.exe -sI http://127.0.0.1:8088 | Select-String "HTTP/|X-Served-By"
+  ```
+  *Acceptance Criteria:* `cloudflared` service is `Running`; recent log lines show `OK: Synced personal-website from Node-01`; local IIS responds `HTTP/1.1 200 OK` with `X-Served-By: Dionysus-IIS`.
 
 - [ ] **Audit Failed Authentication Events (Event ID `4625`):**
   ```powershell

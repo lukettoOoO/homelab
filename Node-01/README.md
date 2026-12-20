@@ -1672,3 +1672,33 @@ flowchart LR
   - Added SPN `HOST/debian-eos.ad.home.olympus-luca.online` to `DEBIAN-EOS` in AD (`setspn -S`) and updated `/etc/krb5.keytab` via `adcli update --add-service-principal=host/debian-eos.ad.home.olympus-luca.online`.
   - Added `/etc/krb5.conf.d/olympus-localauth.conf` (`auth_to_local = RULE:[1:$1@ad.home.olympus-luca.online]`), prepended `includedir /etc/krb5.conf.d/` to `/etc/krb5.conf`, and enabled `GSSAPIAuthentication yes` / `GSSAPIStrictAcceptorCheck no` in `/etc/ssh/sshd_config.d/99-kerberos.conf`.
   - Verified passwordless Kerberos SSH login from Ubuntu WSL (`Dionysus`) directly into `debian-eos.ad.home.olympus-luca.online` with automatic `/home/luca@ad.home.olympus-luca.online` provisioning.
+
+---
+
+## Personal Website Active-Active HA & Dedicated Cloudflare Tunnel
+
+**Date: 2026-12-20**
+
+### Architecture Change
+
+- Separated `web.olympus-luca.online` from the legacy `nextcloud-only` tunnel (`e76021be-987c-4797-b788-1147f4fdd9d9`) so Nextcloud remains isolated on Node-01 while the stateless personal website runs Active-Active HA across **Node-01 (`Eos`)** and **VM 100 (`Dionysus` — Windows Server 2022 IIS)**.
+- Created a dedicated token-managed Cloudflare Tunnel **`personal-website`** (`770c4844-9ad4-479c-85e4-a7d1a5d9321b`) routing `web.olympus-luca.online` $\rightarrow$ `http://127.0.0.1:8088`.
+
+### Actions Taken on Node-01 (`10.0.0.10`)
+
+1. **Diagnostic Origin Header (`nginx.conf`):**
+   - Added `add_header X-Served-By "Eos-NGINX" always;` inside `location = /index.html` in `/srv/docker/personal-website/nginx.conf` (placed inside the `location` block so it is not overridden by `Cache-Control`) and rebuilt the container (`docker compose up -d --build`).
+2. **Dedicated HA Tunnel Replica (`cloudflared-website`):**
+   - Deployed a second `cloudflared` container using `--network host` so `http://127.0.0.1:8088` resolves identically on both Linux (NGINX) and Windows Server (IIS) without sharing the Nextcloud tunnel:
+     ```bash
+     sudo docker run -d \
+       --name cloudflared-website \
+       --restart unless-stopped \
+       --network host \
+       cloudflare/cloudflared:latest \
+       tunnel --no-autoupdate run --token <TUNNEL_TOKEN>
+     ```
+   - Removed the `web.olympus-luca.online` ingress block from `~/.cloudflared/config.yml` and restarted `cloudflared-nextcloud`.
+3. **Authorized SSH Sync Key:**
+   - Added Dionysus's dedicated Ed25519 public key (`id_ed25519_sync.pub`) to `~/.ssh/authorized_keys` so Windows Task Scheduler pulls `/srv/docker/personal-website/dist/` hourly without passwords.
+- See the Windows Server IIS setup, post-WSUS `500.19` fix, Task Scheduler sync, and chaos test results in [Node-02 README](../Node-02/README.md#vm-100-windows-server-2022-dionysus--personal-website-iis-backup--active-active-ha).
